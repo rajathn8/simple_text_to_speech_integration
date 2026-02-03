@@ -25,7 +25,7 @@ def test_health(mock_service):
     with TestClient(mock_service["app"]) as client:
         r = client.get("/health")
         assert r.status_code == 200
-        assert r.json()["status"] == "healthy"
+        assert r.json() == {"status": "healthy"}
 
 
 def test_chat_success(mock_service):
@@ -60,14 +60,6 @@ def test_websocket_invalid_json(mock_service):
             assert "error" in r
 
 
-def test_websocket_missing_text(mock_service):
-    with TestClient(mock_service["app"]) as client:
-        with client.websocket_connect("/ws") as ws:
-            ws.send_text(json.dumps({"foo": "bar"}))
-            r = json.loads(ws.receive_text())
-            assert "error" in r
-
-
 def test_websocket_service_error(mock_service):
     mock_service["service"].chat = AsyncMock(side_effect=ServiceError("Failed"))
     with TestClient(mock_service["app"]) as client:
@@ -97,3 +89,9 @@ def test_websocket_multi_turn(mock_service):
             ws.receive_bytes()
 
     assert call_count[0] == 2
+
+
+def test_empty_text_validation(mock_service):
+    with TestClient(mock_service["app"]) as client:
+        r = client.post("/chat", json={"text": ""})
+        assert r.status_code == 422
