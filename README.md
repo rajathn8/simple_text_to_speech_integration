@@ -1,5 +1,7 @@
 # Text-to-Speech WebSocket Service
 
+**Rajath Rao** | [LinkedIn](https://www.linkedin.com/in/rajathn8/) | +44 7415 474312
+
 A WebSocket service built with Python/FastAPI that accepts text, processes it through OpenAI's Chat Completions API, and returns synthesized audio from OpenAI's TTS API.
 
 ## Features
@@ -8,7 +10,8 @@ A WebSocket service built with Python/FastAPI that accepts text, processes it th
 - **Multi-turn conversation support** with context maintained per connection
 - **OpenAI GPT integration** for natural language processing
 - **OpenAI TTS integration** for high-quality speech synthesis
-- **System prompt optimized for spoken responses**
+- **Interactive demo page** at `/ws-test`
+- **REST API endpoints** for chat and TTS
 
 ## Project Structure
 
@@ -16,25 +19,18 @@ A WebSocket service built with Python/FastAPI that accepts text, processes it th
 simple_text_to_speech_integration/
 ├── src/
 │   ├── __init__.py
-│   ├── main.py              # FastAPI app entry point
-│   ├── websocket_handler.py # WebSocket connection handling
-│   ├── config.py            # Configuration management
-│   ├── services/
-│   │   ├── __init__.py
-│   │   ├── llm_service.py   # OpenAI Chat Completions integration
-│   │   └── tts_service.py   # OpenAI TTS integration
-│   └── models/
-│       ├── __init__.py
-│       └── schemas.py       # Pydantic models for messages
+│   ├── main.py           # FastAPI app with WebSocket & REST endpoints
+│   ├── services.py       # OpenAI LLM & TTS service
+│   ├── config.py         # Configuration management
+│   └── static/
+│       └── index.html    # Interactive demo page
 ├── tests/
 │   ├── __init__.py
-│   ├── conftest.py
-│   ├── test_websocket.py
-│   ├── test_llm_service.py
-│   └── test_tts_service.py
+│   ├── test_main.py      # Endpoint tests
+│   └── test_services.py  # Service tests
 ├── requirements.txt
-├── .env.example
-├── test_client.py          # WebSocket test client
+├── Procfile              # Railway/Heroku deployment
+├── railway.json          # Railway configuration
 └── README.md
 ```
 
@@ -59,30 +55,29 @@ simple_text_to_speech_integration/
 
 4. Set up environment variables:
    ```bash
-   cp .env.example .env
-   # Edit .env and add your OpenAI API key
+   export OPENAI_API_KEY=your_api_key_here
+   # Or create a .env file with: OPENAI_API_KEY=your_api_key_here
    ```
 
 ## Configuration
-
-Set the following environment variables (or add to `.env` file):
 
 | Variable | Required | Default | Description |
 |----------|----------|---------|-------------|
 | `OPENAI_API_KEY` | Yes | - | Your OpenAI API key |
 | `LLM_MODEL` | No | `gpt-4o-mini` | Chat model to use |
+| `LLM_MAX_TOKENS` | No | `500` | Max tokens for response |
+| `LLM_TEMPERATURE` | No | `0.7` | Temperature for generation |
 | `TTS_MODEL` | No | `tts-1` | TTS model to use |
-| `TTS_VOICE` | No | `alloy` | Voice for TTS (alloy, echo, fable, onyx, nova, shimmer) |
+| `TTS_VOICE` | No | `alloy` | Voice (alloy, echo, fable, onyx, nova, shimmer) |
+| `API_TIMEOUT` | No | `30.0` | API timeout in seconds |
 
 ## Running the Server
-
-Start the server with uvicorn:
 
 ```bash
 uvicorn src.main:app --reload
 ```
 
-The server will start at `http://localhost:8000`.
+The server starts at `http://localhost:8000`.
 
 ## API Endpoints
 
@@ -90,9 +85,33 @@ The server will start at `http://localhost:8000`.
 ```
 GET /health
 ```
-Returns `{"status": "healthy"}` if the service is running.
+Returns status and API key configuration state.
 
-### WebSocket Endpoint
+### Interactive Demo
+```
+GET /ws-test
+```
+Opens the interactive WebSocket demo page.
+
+### Chat (Text Only)
+```
+POST /chat
+Content-Type: application/json
+
+{"text": "Hello, how are you?"}
+```
+Returns: `{"response": "I'm doing well, thanks for asking!"}`
+
+### Text-to-Speech
+```
+POST /tts
+Content-Type: application/json
+
+{"text": "Hello, how are you?"}
+```
+Returns: MP3 audio data
+
+### WebSocket
 ```
 WS /ws
 ```
@@ -102,7 +121,7 @@ WS /ws
 {"text": "Hello, how are you?"}
 ```
 
-**Server responds** with binary audio data (MP3 format) or an error:
+**Server responds** with binary audio data (MP3) or an error:
 ```json
 {"error": "Error message here"}
 ```
@@ -117,64 +136,62 @@ import websockets
 import json
 
 async def test_tts():
-    uri = "ws://localhost:8000/ws"
-    async with websockets.connect(uri) as websocket:
-        # Send a message
-        await websocket.send(json.dumps({"text": "Hello, how are you today?"}))
-
-        # Receive audio response
-        audio_data = await websocket.recv()
-
-        # Save to file
+    async with websockets.connect("ws://localhost:8000/ws") as ws:
+        await ws.send(json.dumps({"text": "Hello, how are you?"}))
+        audio = await ws.recv()
         with open("response.mp3", "wb") as f:
-            f.write(audio_data)
-
-        print("Audio saved to response.mp3")
+            f.write(audio)
+        print("Audio saved!")
 
 asyncio.run(test_tts())
 ```
 
-### websocat
+### cURL
 
 ```bash
-# Install websocat: https://github.com/vi/websocat
-websocat ws://localhost:8000/ws
-# Then type: {"text": "Hello"}
-# Binary audio data will be received
+# Chat endpoint
+curl -X POST http://localhost:8000/chat \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Hello"}'
+
+# TTS endpoint
+curl -X POST http://localhost:8000/tts \
+  -H "Content-Type: application/json" \
+  -d '{"text": "Hello"}' \
+  -o response.mp3
 ```
 
 ## Testing
-
-### Unit Tests
 
 ```bash
 pytest tests/ -v
 ```
 
-### Live Integration Test
+## Deployment
 
-With the server running, test the full WebSocket flow:
+### Railway
 
 ```bash
-python test_client.py
+railway login
+railway init
+railway up
+# Add OPENAI_API_KEY in Railway dashboard → Variables
 ```
-
-This will connect to the server, send a test message, and save the audio response to `response.mp3`.
 
 ## Architecture
 
-1. **WebSocket Handler**: Manages connection lifecycle and conversation history
-2. **LLM Service**: Calls OpenAI Chat Completions API with conversation context
-3. **TTS Service**: Converts LLM response text to speech using OpenAI TTS API
+```
+Client → WebSocket → OpenAI LLM → OpenAI TTS → Audio Response
+```
 
-The system maintains conversation history per WebSocket connection, enabling multi-turn conversations with context awareness. History is automatically cleared when the connection closes.
+The service maintains conversation history per WebSocket connection, enabling multi-turn conversations with context awareness.
 
 ## Error Handling
 
-The service handles errors gracefully:
-- **Invalid JSON**: Returns error message, connection stays open
+- **Missing API Key**: Returns clear error message, app still runs
+- **Invalid JSON**: Returns error, connection stays open
 - **API errors**: Logged and returned as user-friendly messages
-- **Connection errors**: Handled with proper cleanup
+- **Timeouts**: Configurable with clear error response
 
 ## License
 
