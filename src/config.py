@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     tts_model: str = "tts-1"
     tts_voice: str = "alloy"
 
+    # Timeout (seconds)
+    api_timeout: float = 30.0
+
     # System prompt optimized for spoken responses
     system_prompt: str = (
         "You are a helpful assistant. Keep your responses concise and conversational, "

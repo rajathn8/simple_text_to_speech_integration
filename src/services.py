@@ -1,6 +1,8 @@
 """OpenAI LLM and TTS services."""
 
+import asyncio
 import logging
+
 from openai import AsyncOpenAI, APIError
 from src.config import Settings
 
@@ -24,6 +26,7 @@ class OpenAIService:
         self.system_prompt = settings.system_prompt
         self.tts_model = settings.tts_model
         self.tts_voice = settings.tts_voice
+        self.api_timeout = settings.api_timeout
 
     async def chat(self, user_text: str, history: list[dict]) -> str:
         """Get LLM completion."""
@@ -32,13 +35,17 @@ class OpenAIService:
         messages.append({"role": "user", "content": user_text})
 
         try:
-            response = await self.client.chat.completions.create(
-                model=self.llm_model,
-                messages=messages,
-                max_tokens=self.max_tokens,
-                temperature=self.temperature,
-            )
+            async with asyncio.timeout(self.api_timeout):
+                response = await self.client.chat.completions.create(
+                    model=self.llm_model,
+                    messages=messages,
+                    max_tokens=self.max_tokens,
+                    temperature=self.temperature,
+                )
             return response.choices[0].message.content
+        except asyncio.TimeoutError:
+            logger.error(f"LLM API timeout after {self.api_timeout}s")
+            raise ServiceError("Request timed out")
         except APIError as e:
             logger.error(f"LLM API error: {e}")
             raise ServiceError(f"LLM error: {e.message}") from e
@@ -46,10 +53,14 @@ class OpenAIService:
     async def synthesize(self, text: str) -> bytes:
         """Convert text to speech."""
         try:
-            response = await self.client.audio.speech.create(
-                model=self.tts_model, voice=self.tts_voice, input=text
-            )
+            async with asyncio.timeout(self.api_timeout):
+                response = await self.client.audio.speech.create(
+                    model=self.tts_model, voice=self.tts_voice, input=text
+                )
             return response.content
+        except asyncio.TimeoutError:
+            logger.error(f"TTS API timeout after {self.api_timeout}s")
+            raise ServiceError("Request timed out")
         except APIError as e:
             logger.error(f"TTS API error: {e}")
             raise ServiceError(f"TTS error: {e.message}") from e

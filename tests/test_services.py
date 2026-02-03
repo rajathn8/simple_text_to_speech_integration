@@ -1,5 +1,6 @@
 """Tests for OpenAI services."""
 
+import asyncio
 import pytest
 from unittest.mock import AsyncMock, patch, MagicMock
 from openai import APIError
@@ -10,7 +11,7 @@ from src.services import OpenAIService, ServiceError
 
 @pytest.fixture
 def settings():
-    return Settings(openai_api_key="test-key")
+    return Settings(openai_api_key="test-key", api_timeout=30.0)
 
 
 @pytest.fixture
@@ -72,5 +73,35 @@ async def test_synthesize_api_error(service):
     service.client.audio.speech.create = AsyncMock(
         side_effect=APIError(message="Error", request=MagicMock(), body=None)
     )
+    with pytest.raises(ServiceError):
+        await service.synthesize("Hello")
+
+
+@pytest.mark.asyncio
+async def test_chat_timeout(service):
+    """Test that timeout raises ServiceError."""
+    service.api_timeout = 0.001
+
+    async def slow_response(*args, **kwargs):
+        await asyncio.sleep(1)
+        return MagicMock()
+
+    service.client.chat.completions.create = slow_response
+
+    with pytest.raises(ServiceError):
+        await service.chat("Hi", [])
+
+
+@pytest.mark.asyncio
+async def test_synthesize_timeout(service):
+    """Test that TTS timeout raises ServiceError."""
+    service.api_timeout = 0.001
+
+    async def slow_response(*args, **kwargs):
+        await asyncio.sleep(1)
+        return MagicMock(content=b"audio")
+
+    service.client.audio.speech.create = slow_response
+
     with pytest.raises(ServiceError):
         await service.synthesize("Hello")
