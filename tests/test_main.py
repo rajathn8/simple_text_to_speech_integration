@@ -25,7 +25,7 @@ def test_health(mock_service):
     with TestClient(mock_service["app"]) as client:
         r = client.get("/health")
         assert r.status_code == 200
-        assert r.json() == {"status": "healthy"}
+        assert r.json()["status"] == "healthy"
 
 
 def test_chat_success(mock_service):

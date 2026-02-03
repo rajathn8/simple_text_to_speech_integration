@@ -48,7 +48,10 @@ Client → WebSocket → OpenAI LLM → OpenAI TTS → Audio Response
 
 @app.get("/health")
 async def health():
-    return {"status": "healthy"}
+    return {
+        "status": "healthy",
+        "api_key_configured": bool(service and service.api_key),
+    }
 
 
 @app.get("/ws-test")

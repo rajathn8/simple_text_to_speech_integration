@@ -19,7 +19,8 @@ class OpenAIService:
     """Combined service for LLM and TTS operations."""
 
     def __init__(self, settings: Settings):
-        self.client = AsyncOpenAI(api_key=settings.openai_api_key)
+        self.api_key = settings.openai_api_key
+        self.client = AsyncOpenAI(api_key=self.api_key) if self.api_key else None
         self.llm_model = settings.llm_model
         self.max_tokens = settings.llm_max_tokens
         self.temperature = settings.llm_temperature
@@ -28,8 +29,13 @@ class OpenAIService:
         self.tts_voice = settings.tts_voice
         self.api_timeout = settings.api_timeout
 
+    def _check_api_key(self):
+        if not self.api_key:
+            raise ServiceError("OPENAI_API_KEY environment variable is not set")
+
     async def chat(self, user_text: str, history: list[dict]) -> str:
         """Get LLM completion."""
+        self._check_api_key()
         messages = [{"role": "system", "content": self.system_prompt}]
         messages.extend(history)
         messages.append({"role": "user", "content": user_text})
@@ -52,6 +58,7 @@ class OpenAIService:
 
     async def synthesize(self, text: str) -> bytes:
         """Convert text to speech."""
+        self._check_api_key()
         try:
             async with asyncio.timeout(self.api_timeout):
                 response = await self.client.audio.speech.create(
