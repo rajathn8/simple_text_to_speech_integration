@@ -1,5 +1,3 @@
-"""Text-to-Speech WebSocket Service - Rajath Rao for Engineered Arts"""
-
 import json
 import logging
 from pathlib import Path
@@ -39,7 +37,6 @@ app = FastAPI(
 
 ---
 Client → WebSocket → OpenAI LLM → OpenAI TTS → Audio Response
-
 **[Open Demo](/ws-test)** | [API Docs](/docs)""",
     version="1.0.0",
     lifespan=lifespan,
@@ -54,26 +51,22 @@ async def health():
     }
 
 
-@app.get("/ws-test")
-async def demo():
-    """Interactive WebSocket demo page."""
-    return FileResponse(Path(__file__).parent / "static" / "index.html")
-
-
 @app.post("/chat")
 async def chat(msg: TextMessage):
-    """LLM chat endpoint (text only)."""
     try:
         return {"response": await service.chat(msg.text, [])}
     except ServiceError as e:
         return {"error": str(e)}
 
 
+@app.get("/ws-test")
+async def demo():
+    return FileResponse(Path(__file__).parent / "static" / "index.html")
+
 @app.post(
     "/tts", response_class=Response, responses={200: {"content": {"audio/mpeg": {}}}}
 )
 async def tts(msg: TextMessage):
-    """Full text-to-speech pipeline. Returns MP3 audio."""
     try:
         text = await service.chat(msg.text, [])
         audio = await service.synthesize(text)
@@ -84,32 +77,62 @@ async def tts(msg: TextMessage):
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
-    """WebSocket endpoint: send {"text": "..."}, receive MP3 audio."""
+    """WebSocket handler: receive JSON messages and return MP3 audio blobs.
+
+    Protocol (simple): client sends a JSON message: {"text": "..."}
+    Server responds with binary MP3 audio for the LLM reply.
+
+    Important details:
+    - `history` is a simple Python list kept in memory per WebSocket
+      connection. Multi-turn context is preserved only while the connection is
+      open. If the client disconnects, the history is lost.
+    - We validate incoming JSON to ensure it matches TextMessage. If invalid,
+      the server returns a small JSON error and keeps the connection open.
+    - The loop lets unexpected exceptions bubble to the ASGI server so they
+      become visible in logs during development. In production you may want to
+      catch/log and send structured errors back to clients instead.
+    """
+    # Accept the WebSocket connection (handshake).
     await ws.accept()
     history = []
     logger.info("WebSocket connected")
 
     try:
         while True:
-            data = await ws.receive_text()
+            # Wait for a JSON text frame from the client.
+            data = await ws.receive_text() # Incoming TEXT
+
+            # Validate incoming JSON and message shape.
             try:
                 msg = TextMessage(**json.loads(data))
             except Exception:
+                # Send back an error JSON but keep the connection open.
                 await ws.send_json({"error": "Invalid message format"})
                 continue
 
-            try:
-                response = await service.chat(msg.text, history)
-                history.extend(
-                    [
-                        {"role": "user", "content": msg.text},
-                        {"role": "assistant", "content": response},
-                    ]
-                )
-                audio = await service.synthesize(response)
-                await ws.send_bytes(audio)
-            except ServiceError as e:
-                await ws.send_json({"error": str(e)})
+            # Call the LLM with the current conversation history.
+            # The service.chat() method is responsible for timeouts and raising
+            # ServiceError on problems (API errors, missing key, timeouts).
+            response = await service.chat(msg.text, history)
+
+            # Append both the user and assistant messages to the in-memory history
+            # so subsequent turns include past context.
+            history.extend(
+                [
+                    {"role": "user", "content": msg.text},
+                    {"role": "assistant", "content": response},
+                ]
+            )
+
+            # Convert the assistant text to speech and send the raw audio bytes
+            # back to the client as a binary WebSocket frame.
+            audio = await service.synthesize(response)
+            await ws.send_bytes(audio)
 
     except WebSocketDisconnect:
+        # Client disconnected gracefully.
         logger.info("WebSocket disconnected")
+
+    # Note: any unexpected exception will propagate to the ASGI server and be
+    # visible in logs. In production you may wrap the loop with try/except and
+    # send structured errors back to the client while logging the full stack.
