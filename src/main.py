@@ -33,7 +33,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Text-to-Speech WebSocket Service",
-    description="""**Rajath Rao** | [LinkedIn](https://www.linkedin.com/in/rajathn8/) | +44 7415 474312
+    description="""**Rajath Rao** | [LinkedIn](https://www.linkedin.com/in/rajathn8/)
 
 ---
 Client → WebSocket → OpenAI LLM → OpenAI TTS → Audio Response

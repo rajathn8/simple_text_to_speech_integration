@@ -1,6 +1,6 @@
 # Text-to-Speech WebSocket Service
 
-**Rajath Rao** | [LinkedIn](https://www.linkedin.com/in/rajathn8/) | +44 7415 474312
+**Rajath Rao** | [LinkedIn](https://www.linkedin.com/in/rajathn8/)
 
 Real-time text-to-speech using OpenAI GPT + TTS via WebSocket.
 
